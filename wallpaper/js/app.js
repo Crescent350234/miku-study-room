@@ -10,6 +10,15 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
+
+  var jlog = function (e) {
+    try {
+      if (window.console && console.warn) console.warn('[miku]', e && (e.message || e));
+    } catch (_) {}
+  };
+
+  window.addEventListener('error', function (e) { jlog(e.error || e.message); });
+  window.addEventListener('unhandledrejection', function (e) { jlog(e.reason); });
   var params = new URLSearchParams(location.search);
   var WE = typeof window.wallpaperRegisterMediaPropertiesListener === 'function';
   var DEMO = params.has('demo') || !WE;
@@ -105,7 +114,6 @@
   var el = {
     bg: $('bg'),
     bgStill: $('bgStill'),
-    spectrum: $('spectrum'),
     lyrics: $('lyrics'),
     viewport: $('lyricsViewport'),
     empty: $('lyricsEmpty'),
@@ -1036,79 +1044,6 @@
     main.appendChild(wrap);
   }
 
-  var FX = { canvas: null, ctx: null, parts: [], lastBurst: 0, w: 0, h: 0 };
-
-  function initFx() {
-    FX.canvas = $('fxCanvas');
-    if (!FX.canvas) return;
-    FX.ctx = FX.canvas.getContext('2d');
-    var resize = function () {
-      FX.w = FX.canvas.width = window.innerWidth;
-      FX.h = FX.canvas.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener('resize', resize);
-  }
-
-  function fxBurst(now) {
-    var accent = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#7fd6ff';
-    var x = FX.w * (0.15 + Math.random() * 0.7);
-    var y = FX.h * (0.15 + Math.random() * 0.45);
-    var count = 46;
-    for (var i = 0; i < count; i++) {
-      var a = Math.PI * 2 * i / count + Math.random() * 0.2;
-      var sp = 1.4 + Math.random() * 3.2;
-      FX.parts.push({
-        x: x, y: y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 1,
-        decay: 0.008 + Math.random() * 0.01,
-        color: (i % 5 === 0) ? '#ffffff' : accent,
-        size: 1 + Math.random() * 2
-      });
-    }
-  }
-
-  function fxLoop(now) {
-    if (!FX.ctx) return;
-
-    if (false) {
-      FX.canvas.style.display = 'block';
-      FX.ctx.clearRect(0, 0, FX.w, FX.h);
-      FX.ctx.globalCompositeOperation = 'lighter';
-
-      if (now - FX.lastBurst > 1500) {
-        FX.lastBurst = now;
-        fxBurst(now);
-      }
-
-      for (var i = FX.parts.length - 1; i >= 0; i--) {
-        var p = FX.parts[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.035;
-        p.vx *= 0.992;
-        p.vy *= 0.992;
-        p.life -= p.decay;
-
-        if (p.life <= 0) { FX.parts.splice(i, 1); continue; }
-
-        FX.ctx.globalAlpha = Math.max(0, p.life);
-        FX.ctx.fillStyle = p.color;
-        FX.ctx.beginPath();
-        FX.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        FX.ctx.fill();
-      }
-      FX.ctx.globalAlpha = 1;
-    } else if (FX.canvas.style.display !== 'none') {
-      FX.canvas.style.display = 'none';
-      FX.parts.length = 0;
-    }
-
-    requestAnimationFrame(fxLoop);
-  }
-
   function buildScatterLine(idx) {
     S.charSpans = [];
     S.tiltSegs = [];
@@ -1364,7 +1299,7 @@
     if (!BRIDGE) return;
     var i = S.lrcIndex;
     var txt = (i >= 0 && S.lrc && S.lrc[i]) ? (S.lrc[i].text || '') : '';
-    fetch(BRIDGE + 'lyrics.push?pos=' + (S.position || 0).toFixed(2) + '&text=' + encodeURIComponent(txt) + '&src=' + (S.pageId || (S.pageId = Math.random().toString(36).slice(2, 8))), { cache: 'no-store' }).catch(function () {});
+    fetch(BRIDGE + 'lyrics.push?pos=' + (S.position || 0).toFixed(2) + '&text=' + encodeURIComponent(txt) + '&src=' + (S.pageId || (S.pageId = Math.random().toString(36).slice(2, 8))), { cache: 'no-store' }).catch(jlog);
   }
 
   function updateLyrics(time) {
@@ -1485,7 +1420,7 @@
         var id = (txt || '').trim().split(/\s+/)[0];
         if (/^\d+$/.test(id)) PLAYLIST_ID = id;
       })
-      .catch(function () {});
+      .catch(jlog);
   }
 
   function fetchLocalPlaylist() {
@@ -1582,7 +1517,7 @@
               plKind = 'meting';
               renderPlaylist();
               if (songs.length) selectSong(0, false);
-            }).catch(function () {});
+            }).catch(jlog);
           }
           return;
         }
@@ -1594,7 +1529,7 @@
         if (S.songs.length) selectSong(0, !first);
         if (!first) toast('已切换歌单「' + p.name + '」');
       })
-      .catch(function () {});
+      .catch(jlog);
   }
 
   function initPlaylistUI() {
@@ -1652,7 +1587,7 @@
     if (el.listBtn) el.listBtn.style.display = show ? '' : 'none';
     if (!show && el.drawer.classList.contains('open')) {
       el.drawer.classList.remove('open');
-      sendAction('showicons').catch(function () {});
+      sendAction('showicons').catch(jlog);
     }
   }
   function renderPlaylist() {
@@ -1708,7 +1643,7 @@
             applyQueue(data, ver);
           });
       })
-      .catch(function () {});
+      .catch(jlog);
   }
 
 
@@ -1757,7 +1692,7 @@
           }
         }
       })
-      .catch(function () {});
+      .catch(jlog);
   }
 
   function applyQueue(data, ver) {
@@ -1857,7 +1792,7 @@
   function toggleAudio() {
     if (S.mode === 'mirror') {
       var wasPlaying = S.playing;
-      sendAction('playpause').catch(function () {});
+      sendAction('playpause').catch(jlog);
       S.mirrorUserPaused = wasPlaying;
       setPlaying(!wasPlaying);
       return;
@@ -2026,9 +1961,6 @@
           el.lyrics.style.display = 'none';
           el.empty.style.display = 'none';
         }
-        if (p.spectrum && p.spectrum.value === false && el.spectrum) {
-          el.spectrum.style.display = 'none';
-        }
       }
     };
 
@@ -2112,78 +2044,6 @@
   var audioData = null;
   var levels = new Array(64).fill(0);
   var specCtx = null;
-  var specGrad = null;
-
-  function sizeSpectrum() {
-    if (!el.spectrum) return;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var w = window.innerWidth;
-    var h = Math.max(90, Math.round(window.innerHeight * 0.118));
-    el.spectrum.width = Math.round(w * dpr);
-    el.spectrum.height = Math.round(h * dpr);
-    specCtx = el.spectrum.getContext('2d');
-    specCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    specGrad = specCtx.createLinearGradient(0, h, 0, 0);
-    specGrad.addColorStop(0, 'rgba(57,197,187,0.9)');
-    specGrad.addColorStop(0.6, 'rgba(255,123,172,0.75)');
-    specGrad.addColorStop(1, 'rgba(255,255,255,0.9)');
-  }
-
-  function demoAudio(t) {
-    var arr = new Array(64);
-    for (var i = 0; i < 64; i++) {
-      var bass = 0.7 * Math.exp(-i / 11) * (0.55 + 0.45 * Math.sin(t * 4.6 + i * 0.4));
-      var mid = 0.4 * Math.exp(-Math.pow((i - 27) / 14, 2)) * (0.55 + 0.45 * Math.sin(t * 2.0 + i * 0.6));
-      var hi = 0.16 * Math.exp(-Math.pow((i - 51) / 12, 2)) * (0.5 + 0.5 * Math.sin(t * 7.2 + i * 1.8));
-      arr[i] = Math.max(0, Math.min(1, bass + mid + hi + 0.05 * Math.random()));
-    }
-    return arr;
-  }
-
-  function drawSpectrum(now) {
-    if (!specCtx || !el.spectrum) return;
-    if (el.spectrum.style.display === 'none' || el.spectrum.offsetParent === null) return;
-    var src = DEMO ? demoAudio(now / 1000) : (audioData || levels);
-    if (!DEMO && audioData) {
-      var __sum = 0;
-      for (var ai = 0; ai < audioData.length; ai++) __sum += audioData[ai] || 0;
-      if (__sum > 0.02) src = audioData;
-    }
-
-    for (var i = 0; i < 64; i++) {
-      var v = Math.min(1, Math.max(src[i] || 0, src[i + 64] || 0));
-      levels[i] += (v - levels[i]) * 0.3;
-    }
-
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var w = el.spectrum.width / dpr;
-    var h = el.spectrum.height / dpr;
-    specCtx.clearRect(0, 0, w, h);
-
-    var gap = Math.max(2, (w / 64) * 0.42);
-    var bw = (w - gap * 63) / 64;
-    var maxH = h * 0.9;
-
-    specCtx.fillStyle = specGrad;
-    for (var b = 0; b < 64; b++) {
-      var bh = Math.pow(levels[b], 1.4) * maxH;
-      if (bh < 1) bh = 1;
-      specCtx.globalAlpha = 0.18 + levels[b] * 0.55;
-      specCtx.beginPath();
-      specCtx.roundRect(b * (bw + gap), h - bh, bw, bh, [bw / 2, bw / 2, 0, 0]);
-      specCtx.fill();
-    }
-    specCtx.globalAlpha = 1;
-  }
-
-  /* ------------------------------------------------------------------
-     
-  ------------------------------------------------------------------ */
-
-  /* ------------------------------------------------------------------
-     背景
-  ------------------------------------------------------------------ */
-
   var bgIndex = 0;
   var bgTimer = null;
   var bgFails = 0;
@@ -2212,6 +2072,16 @@
   }
 
   function applyBg(i) {
+    if (DESKTOP) {
+      try {
+        el.bg.pause();
+        el.bg.removeAttribute('src');
+        el.bg.load();
+        el.bg.style.display = 'none';
+        el.bgStill.style.display = 'none';
+      } catch (e) {}
+      return;
+    }
     bgIndex = ((i % BACKGROUNDS.length) + BACKGROUNDS.length) % BACKGROUNDS.length;
     var item = BACKGROUNDS[bgIndex];
 
@@ -2240,7 +2110,7 @@
       el.bg.poster = item.poster;
       el.bg.src = item.src;
       var p = el.bg.play();
-      if (p && p.catch) p.catch(function () {});
+      if (p && p.catch) p.catch(jlog);
     }, 260);
   }
 
@@ -2359,7 +2229,6 @@
     updateBubbles(dt);
     updateQingshu();
 
-    drawSpectrum(now);
 
     requestAnimationFrame(loop);
   }
@@ -2427,7 +2296,7 @@
 
     if (obRetry) obRetry.addEventListener('click', checkBridge);
     if (obAiOpen) obAiOpen.addEventListener('click', function () {
-      fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(function () {});
+      fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(jlog);
     });
     if (obDone) obDone.addEventListener('click', function () {
       mask.classList.remove('open');
@@ -2455,7 +2324,7 @@
         var t = Date.now();
         if (t - navLock < 400) return;
         navLock = t;
-        sendAction('prev').catch(function () {});
+        sendAction('prev').catch(jlog);
         return;
       }
       nextSong(-1);
@@ -2465,7 +2334,7 @@
         var t = Date.now();
         if (t - navLock < 400) return;
         navLock = t;
-        sendAction('next').catch(function () {});
+        sendAction('next').catch(jlog);
         return;
       }
       nextSong(1);
@@ -2479,7 +2348,7 @@
     });
     var syncPanels = function () {
       var anyOpen = el.drawer.classList.contains('open') || (el.settingsPanel && el.settingsPanel.classList.contains('open'));
-      sendAction(anyOpen ? 'hideicons' : 'showicons').catch(function () {});
+      sendAction(anyOpen ? 'hideicons' : 'showicons').catch(jlog);
     };
     window.__syncPanels = syncPanels;
 
@@ -2516,7 +2385,7 @@
     });
 
     document.addEventListener('click', closePickers);
-    if (el.aiOpen) el.aiOpen.addEventListener('click', function (e) { e.stopPropagation(); fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(function () {}); });
+    if (el.aiOpen) el.aiOpen.addEventListener('click', function (e) { e.stopPropagation(); fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(jlog); });
 
     // 滚轮：在 window 捕获，避免事件被别的层吃掉
     window.addEventListener('wheel', function (e) {
@@ -2592,8 +2461,7 @@
     });
 
     window.addEventListener('resize', function () {
-      sizeSpectrum();
-      centerActive();
+        centerActive();
     });
 
     // 不在这里自动播放：只有点播放器按钮才开始，避免点桌面就出声
@@ -2658,7 +2526,7 @@
     try { localStorage.setItem('lyricFont', id); } catch (e) {}
     S.lyricFont = id;
     try {
-      if (BRIDGE) fetch(BRIDGE + 'ui.prefs?font=' + encodeURIComponent(id), { cache: 'no-store' }).catch(function () {});
+      if (BRIDGE) fetch(BRIDGE + 'ui.prefs?font=' + encodeURIComponent(id), { cache: 'no-store' }).catch(jlog);
     } catch (e) {}
   }
 
@@ -2847,7 +2715,7 @@
           prefs.scale = parseFloat(d.scale) || 1;
           render();
         })
-        .catch(function () {});
+        .catch(jlog);
     }
 
     function setPref(key, val) {
@@ -2859,7 +2727,7 @@
           prefs.scale = parseFloat(d.scale) || prefs.scale;
           render();
         })
-        .catch(function () {});
+        .catch(jlog);
     }
 
     document.documentElement.style.setProperty('--lyric-scale', lyricScale);
@@ -2876,12 +2744,12 @@
       var i = S.lrcIndex;
       var txt = (i >= 0 && S.lrc[i]) ? (S.lrc[i].text || '') : '';
       var p = (S.position || 0).toFixed(2);
-      fetch(BRIDGE + 'lyrics.push?pos=' + p + '&text=' + encodeURIComponent(txt) + '&src=' + (S.pageId || (S.pageId = Math.random().toString(36).slice(2, 8))), { cache: 'no-store' }).catch(function () {});
+      fetch(BRIDGE + 'lyrics.push?pos=' + p + '&text=' + encodeURIComponent(txt) + '&src=' + (S.pageId || (S.pageId = Math.random().toString(36).slice(2, 8))), { cache: 'no-store' }).catch(jlog);
     }, 1500);
 
     setInterval(function () {
       if (!BRIDGE) return;
-      fetch(BRIDGE + 'page.ping', { cache: 'no-store' }).catch(function () {});
+      fetch(BRIDGE + 'page.ping', { cache: 'no-store' }).catch(jlog);
     }, 20000);
 
     setInterval(function () {
@@ -2909,7 +2777,7 @@
 
     setInterval(function () {
       if (!BRIDGE || !S.lyricFont) return;
-      fetch(BRIDGE + 'ui.prefs?font=' + encodeURIComponent(S.lyricFont), { cache: 'no-store' }).catch(function () {});
+      fetch(BRIDGE + 'ui.prefs?font=' + encodeURIComponent(S.lyricFont), { cache: 'no-store' }).catch(jlog);
     }, 3000);
 
     var cleanBtn = $('cleanBtn');
@@ -2925,7 +2793,7 @@
         fetch(BRIDGE + 'focus.json', { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (d) { applyFocusBtn(d.focus); })
-          .catch(function () {});
+          .catch(jlog);
       };
       syncFocus();
       setInterval(syncFocus, 3000);
@@ -2934,6 +2802,7 @@
         if (!BRIDGE) { toast('桥接未运行'); return; }
         if (focusBusy) return;
         focusBusy = true;
+        if (!focusBtn.classList.contains('on') && window.__mikuExclusive) window.__mikuExclusive('focus');
         fetch(BRIDGE + 'focus.toggle', { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (d) {
@@ -2957,7 +2826,7 @@
         fetch(BRIDGE + 'overlay.json', { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (d) { applyLyricsBtn(d.on); })
-          .catch(function () {});
+          .catch(jlog);
       };
       syncLyrics();
       setInterval(syncLyrics, 3000);
@@ -2966,6 +2835,7 @@
         if (!BRIDGE) { toast('桥接未运行'); return; }
         if (lyricsBusy) return;
         lyricsBusy = true;
+        if (!lyricsBtn.classList.contains('on') && window.__mikuExclusive) window.__mikuExclusive('lyrics');
         fetch(BRIDGE + 'overlay.toggle', { cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (d) {
@@ -2976,6 +2846,23 @@
           .then(function () { lyricsBusy = false; });
       });
     }
+
+
+  window.__mikuExclusive = function (except) {
+    try {
+      var f = $('focusBtn');
+      var l = $('lyricsBtn');
+      if (except !== 'focus' && f && f.classList.contains('on')) {
+        fetch(BRIDGE + 'focus.toggle', { cache: 'no-store' }).catch(jlog);
+      }
+      if (except !== 'lyrics' && l && l.classList.contains('on')) {
+        fetch(BRIDGE + 'overlay.toggle', { cache: 'no-store' }).catch(jlog);
+      }
+      if (except !== 'clean' && document.body.classList.contains('clean-wallpaper') && window.__exitClean) {
+        window.__exitClean();
+      }
+    } catch (e) { jlog(e); }
+  };
 
     var cleanCoverImg = $('cleanCoverImg');
     var cleanEye = $('cleanEye');
@@ -3006,10 +2893,12 @@
       };
       var cleanSaved = false;
       try { cleanSaved = localStorage.getItem('cleanWallpaper') === '1'; } catch (e) {}
-      applyClean(cleanSaved);
+      applyClean(DESKTOP ? false : cleanSaved);
 
       cleanBtn.addEventListener('click', function () {
-        applyClean(!document.body.classList.contains('clean-wallpaper'));
+        var turningOn = !document.body.classList.contains('clean-wallpaper');
+        if (turningOn && window.__mikuExclusive) window.__mikuExclusive('clean');
+        applyClean(turningOn);
       });
 
       window.__exitClean = function () { applyClean(false); };
@@ -3031,7 +2920,6 @@
         if (document.body.classList.contains('clean-wallpaper')) syncCleanCover();
       });
     }
-    sizeSpectrum();
     applyBg(0);
     autoCustomBg();
     bind();
@@ -3175,7 +3063,7 @@
 
     if (obRetry) obRetry.addEventListener('click', checkBridge);
     if (obAiOpen) obAiOpen.addEventListener('click', function () {
-      fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(function () {});
+      fetch(BRIDGE + 'ai.open', { cache: 'no-store' }).catch(jlog);
     });
     if (obDone) obDone.addEventListener('click', function () {
       mask.classList.remove('open');
@@ -3194,7 +3082,7 @@
     var base = (typeof BRIDGE !== 'undefined' && BRIDGE) ? BRIDGE : 'http://127.0.0.1:51789/';
     fetch(base + 'restart.all', { cache: 'no-store' })
       .catch(function () {
-        return fetch('http://127.0.0.1:51790/restart', { cache: 'no-store' }).catch(function () {});
+        return fetch('http://127.0.0.1:51790/restart', { cache: 'no-store' }).catch(jlog);
       })
       .then(function () {
         setTimeout(function () {

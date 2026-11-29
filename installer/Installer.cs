@@ -359,7 +359,9 @@ class InstallerForm : Form
             }
             var dstAi = Path.Combine(bridgeDir, "ai.ini");
             if (!File.Exists(dstAi))
-                File.Copy(Path.Combine(baseDir, @"bridge\ai.ini"), dstAi, true);
+                File.WriteAllText(dstAi,
+                    "# Miku AI settings\r\nenabled=0\r\nbase=https://api.deepseek.com/v1\r\nkey=\r\nmodel=deepseek-chat\r\n",
+                    new System.Text.UTF8Encoding(false));
 
             Log("启动控制桥...");
             var bridgeExe = Path.Combine(bridgeDir, "bridge.exe");
@@ -368,7 +370,10 @@ class InstallerForm : Form
             if (File.Exists(watchdogExe)) StartHidden(watchdogExe, bridgeDir);
 
             Directory.CreateDirectory(dataDir);
-            foreach (var extra in new string[] { "MikuTray.exe", "MikuLyrics.exe" })
+            Kill("MikuTray");
+            Kill("MikuPlayer");
+            System.Threading.Thread.Sleep(400);
+            foreach (var extra in new string[] { "MikuLyrics.exe" })
             {
                 var srcExtra = Path.Combine(baseDir, extra);
                 if (File.Exists(srcExtra)) File.Copy(srcExtra, Path.Combine(dataDir, extra), true);
@@ -416,7 +421,7 @@ class InstallerForm : Form
                 Process.Start(Path.Combine(we, weExe), "-control openWallpaper -file \"" + Path.Combine(dst, "index.html") + "\"");
             }
 
-            CreateStartMenuShortcut("Miku 控制中心.lnk", Path.Combine(dataDir, "MikuTray.exe"), dataDir);
+            // v5: 控制中心已并入桌面播放器，不再单独创建托盘快捷方式
             CreateStartMenuShortcut("Miku 壁纸 AI 设置.lnk", Path.Combine(bridgeDir, "AiSettings.exe"), bridgeDir);
 
             if (chkAuto.Checked) CreateStartupShortcut("MikuWallpaperBridge.lnk", bridgeExe, bridgeDir, false);

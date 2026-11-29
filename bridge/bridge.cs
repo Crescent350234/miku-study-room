@@ -1110,11 +1110,6 @@ internal static class Bridge
                             }
                             Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
                         }
-                        else if (path.StartsWith("/stats.json"))
-                        {
-                            Send(stream, "application/json; charset=utf-8",
-                                Encoding.UTF8.GetBytes("{\"pushes\":" + _pushCount + ",\"src\":\"" + Esc(_lyricsSrc) + "\",\"srcChanges\":" + _srcChanges + "}"));
-                        }
                         else if (path.StartsWith("/lyrics.json"))
                         {
                             double age = (DateTime.UtcNow - _lyricsAt).TotalMilliseconds;
@@ -1127,10 +1122,6 @@ internal static class Bridge
                             int qm = rawPath.IndexOf('?');
                             string f = QueryValue(qm >= 0 ? rawPath.Substring(qm) : "", "font");
                             if (!string.IsNullOrEmpty(f)) SaveUiFont(f);
-                            Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"font\":\"" + Esc(GetUiFont()) + "\"}"));
-                        }
-                        else if (path.StartsWith("/ui.json"))
-                        {
                             Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"font\":\"" + Esc(GetUiFont()) + "\"}"));
                         }
                         else if (path.StartsWith("/overlay.json"))
@@ -1196,14 +1187,6 @@ internal static class Bridge
                             string plPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"MikuWallpaper\playlists.json");
                             string body = File.Exists(plPath) ? File.ReadAllText(plPath) : "{\"active\":\"meting\",\"playlists\":[]}";
                             Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(body));
-                        }else if (path.StartsWith("/music.folder"))
-                        {
-                            try { Directory.CreateDirectory(MusicDir()); Process.Start("explorer.exe", "\"" + MusicDir() + "\""); } catch { }
-                            Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"));
-                        }
-                        else if (path.StartsWith("/music.list"))
-                        {
-                            Send(stream, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(MusicJson()));
                         }
                         else if (path.StartsWith("/music"))
                         {
@@ -1214,10 +1197,25 @@ internal static class Bridge
                             string full = Path.Combine(MusicDir(), file);
                             if (file.Length > 0 && File.Exists(full))
                             {
-                                byte[] data = File.ReadAllBytes(full);
                                 string ext = Path.GetExtension(file).ToLowerInvariant();
                                 string mime = ext == ".flac" ? "audio/flac" : ext == ".wav" ? "audio/wav" : ext == ".m4a" ? "audio/mp4" : ext == ".ogg" || ext == ".opus" ? "audio/ogg" : "audio/mpeg";
-                                Send(stream, mime, data);
+                                using (var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 65536))
+                                {
+                                    string head = "HTTP/1.1 200 OK\r\nContent-Type: " + mime +
+                                        "\r\nContent-Length: " + fs.Length +
+                                        "\r\nConnection: close\r\nCache-Control: no-store\r\n" +
+                                        "Access-Control-Allow-Origin: *\r\n" +
+                                        "Access-Control-Allow-Private-Network: true\r\n\r\n";
+                                    byte[] hb = Encoding.ASCII.GetBytes(head);
+                                    stream.Write(hb, 0, hb.Length);
+                                    byte[] chunk = new byte[65536];
+                                    int n;
+                                    while ((n = fs.Read(chunk, 0, chunk.Length)) > 0)
+                                    {
+                                        stream.Write(chunk, 0, n);
+                                        stream.Flush();
+                                    }
+                                }
                             }
                             else
                             {

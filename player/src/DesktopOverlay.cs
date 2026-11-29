@@ -36,6 +36,102 @@ public sealed class DesktopOverlay : Window
     CoreWebView2Environment webEnvironment;
     DispatcherTimer guardTimer=new DispatcherTimer();
     bool safetyStopping;
+    DateTime recoverTime=DateTime.MinValue;int crashCount;
+
+
+    static string BridgeGet(string path)
+    {
+        try
+        {
+            var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:51789/" + path);
+            req.Timeout = 800;
+            using (var resp = (System.Net.HttpWebResponse)req.GetResponse())
+            using (var sr = new StreamReader(resp.GetResponseStream()))
+                return sr.ReadToEnd();
+        }
+        catch { return ""; }
+    }
+
+
+    static string InstallerWe()
+    {
+        try
+        {
+            string ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"MikuWallpaper\installer.ini");
+            if (!File.Exists(ini)) return "";
+            foreach (string line in File.ReadAllLines(ini))
+                if (line.StartsWith("we=", StringComparison.OrdinalIgnoreCase)) return line.Substring(3).Trim();
+        }
+        catch { }
+        return "";
+    }
+
+    static void RestartBridge()
+    {
+        try
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("bridge")) { try { p.Kill(); } catch { } }
+            System.Threading.Thread.Sleep(600);
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"MikuWallpaperridge");
+            string exe = Path.Combine(dir, "bridge.exe");
+            if (File.Exists(exe)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden });
+        }
+        catch { }
+    }
+
+    static void ReloadWallpaper()
+    {
+        try
+        {
+            string we = InstallerWe();
+            if (we == "") return;
+            string exe = Path.Combine(we, "wallpaper32.exe");
+            if (!File.Exists(exe)) exe = Path.Combine(we, "wallpaper64.exe");
+            if (!File.Exists(exe)) return;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-control reloadWallpaper") { UseShellExecute = false });
+        }
+        catch { }
+    }
+
+    static void OpenWallpaperDir()
+    {
+        try
+        {
+            string we = InstallerWe();
+            string dir = we == "" ? "" : Path.Combine(we, @"projects\myprojects\Miku Study Room");
+            if (Directory.Exists(dir)) System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\"");
+        }
+        catch { }
+    }
+
+
+    static void RestartNeteaseExact()
+    {
+        try
+        {
+            string port = "17800";
+            try
+            {
+                string ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"MikuWallpaper
+etease.ini");
+                if (File.Exists(ini))
+                    foreach (string line in File.ReadAllLines(ini))
+                        if (line.StartsWith("port=", StringComparison.OrdinalIgnoreCase)) port = line.Substring(5).Trim();
+            }
+            catch { }
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("cloudmusic")) { try { p.Kill(); } catch { } }
+            System.Threading.Thread.Sleep(1200);
+            string exe = @"E:\CloudMusic\cloudmusic.exe";
+            if (!File.Exists(exe))
+            {
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                exe = Path.Combine(pf, @"NetEase\CloudMusic\cloudmusic.exe");
+            }
+            if (File.Exists(exe))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--remote-debugging-port=" + port) { UseShellExecute = false });
+        }
+        catch { }
+    }
 
     public DesktopOverlay()
     {
@@ -58,6 +154,39 @@ public sealed class DesktopOverlay : Window
         Forms.ContextMenuStrip menu=new Forms.ContextMenuStrip();
         menu.Items.Add("显示 / 隐藏歌词播放器",null,delegate {Dispatcher.Invoke(new Action(Toggle));});
         menu.Items.Add("原版设置（歌词特效 / 字体）",null,delegate {Dispatcher.Invoke(new Action(async delegate {if(!IsVisible)Show();if(ready)await view.CoreWebView2.ExecuteScriptAsync("document.getElementById('settingsBtn').click()");}));});
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("播放 / 暂停",null,delegate { BridgeGet("playpause"); });
+        menu.Items.Add("上一首",null,delegate { BridgeGet("prev"); });
+        menu.Items.Add("下一首",null,delegate { BridgeGet("next"); });
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("纯净模式",null,delegate { BridgeGet("focus.toggle"); });
+        menu.Items.Add("桌面歌词",null,delegate { BridgeGet("overlay.toggle"); });
+        menu.Items.Add("恢复桌面图标",null,delegate { BridgeGet("showicons"); });
+        var posMenu = new Forms.ToolStripMenuItem("歌词位置");
+        posMenu.DropDownItems.Add("顶部", null, delegate { BridgeGet("overlay.prefs?pos=top"); });
+        posMenu.DropDownItems.Add("底部", null, delegate { BridgeGet("overlay.prefs?pos=bottom"); });
+        menu.Items.Add(posMenu);
+        var alphaMenu = new Forms.ToolStripMenuItem("歌词透明度");
+        foreach (double a in new double[] { 0.4, 0.55, 0.7, 0.85, 1.0 })
+        {
+            double value = a;
+            alphaMenu.DropDownItems.Add(((int)(a * 100)) + "%", null, delegate { BridgeGet("overlay.prefs?alpha=" + value.ToString(System.Globalization.CultureInfo.InvariantCulture)); });
+        }
+        menu.Items.Add(alphaMenu);
+        var sizeMenu = new Forms.ToolStripMenuItem("歌词字号");
+        foreach (string pair in new string[] { "小|0.8", "标准|1.0", "大|1.2", "特大|1.4" })
+        {
+            string[] parts = pair.Split('|');
+            string val = parts[1];
+            sizeMenu.DropDownItems.Add(parts[0], null, delegate { BridgeGet("overlay.prefs?scale=" + val); });
+        }
+        menu.Items.Add(sizeMenu);
+        menu.Items.Add("重启桥接", null, delegate { RestartBridge(); });
+        menu.Items.Add("打开壁纸目录", null, delegate { OpenWallpaperDir(); });
+        menu.Items.Add("重载壁纸", null, delegate { ReloadWallpaper(); });
+        menu.Items.Add("重启网易云（精确进度）", null, delegate { RestartNeteaseExact(); });
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("打开播放器目录",null,delegate { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + root + "\""); } catch {} });
         menu.Items.Add("设置 API / 网易云快捷键",null,delegate {try{OverlayPaths.OpenSettings();}catch(Exception ex){Forms.MessageBox.Show(ex.Message,"设置未能打开");}});
         Forms.ToolStripMenuItem startup=new Forms.ToolStripMenuItem("开机显示歌词播放器");
         startup.Checked=File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"MikuDesktopOverlay.lnk"));
@@ -220,6 +349,7 @@ public sealed class DesktopOverlay : Window
             CoreWebView2Environment environment=await CoreWebView2Environment.CreateAsync(null,Path.Combine(OverlayPaths.Home,"WebViewCache"),webOptions);
             webEnvironment=environment;
             await view.EnsureCoreWebView2Async(environment);
+            try { view.ZoomFactor = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { }
             GuardNativeInput();if(safetyStopping||closing)return;
             view.CoreWebView2.Settings.AreDefaultContextMenusEnabled=false;
             view.CoreWebView2.Settings.IsStatusBarEnabled=false;
@@ -233,6 +363,8 @@ public sealed class DesktopOverlay : Window
                     lastRegionTick=Stopwatch.GetTimestamp();pageWidth=data.width;pageHeight=data.height;
                     regions=(data.rects??new RegionBox[0]).Where(r=>r.w>0&&r.h>0).Select(r=>new Rect(r.x,r.y,r.w,r.h)).ToList();
                     SyncInputProxies();
+                    if(regions.Count==0){ presence.Active=false; foreach(InputProxy proxy in proxies)proxy.Hide(); if(IsVisible) Hide(); }
+                    else if(regions.Count>0 && !IsVisible) Show();
                 }catch{}
             };
             view.CoreWebView2.NewWindowRequested+=delegate(object sender,CoreWebView2NewWindowRequestedEventArgs e){e.Handled=true;};
@@ -240,8 +372,17 @@ public sealed class DesktopOverlay : Window
             view.CoreWebView2.ProcessFailed+=delegate {
                 if(closing)return;
                 presence.Active=false;ready=false;
-                SetupCore.Log("桌面播放器的网页进程已停止。");
-                Close();
+                SetupCore.Log("桌面播放器的网页进程已停止，准备重载。");
+                try {
+                    if(DateTime.Now-(recoverTime==DateTime.MinValue?DateTime.MinValue:recoverTime)<TimeSpan.FromSeconds(5)) crashCount++;
+                    else crashCount=1;
+                    recoverTime=DateTime.Now;
+                    if(crashCount>3){ SetupCore.Log("渲染进程连续崩溃，退出播放器。"); Close(); return; }
+                    Dispatcher.BeginInvoke(new Action(async delegate {
+                        try { await Task.Delay(1200); if(!closing){ view.Reload(); SetupCore.Log("已重载播放器页面。"); } }
+                        catch(Exception ex){ SetupCore.Log("重载失败："+ex.Message); Close(); }
+                    }));
+                } catch { Close(); }
             };
             view.CoreWebView2.NavigationCompleted+=delegate(object sender,CoreWebView2NavigationCompletedEventArgs e){
                 if(!e.IsSuccess){presence.Active=false;Close();return;}
